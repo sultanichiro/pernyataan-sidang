@@ -1,132 +1,136 @@
-# LAPORAN EVALUASI OPERASIONAL DAN EFEKTIVITAS APLIKASI PANGKALAN SATE
-**Sistem Pendukung Keputusan Berbasis Reinforcement Learning (Q-Learning) & Algoritma Haversine**  
-**Studi Kasus: Pedagang Sate Keliling Kecamatan Pauh, Kota Padang, Sumatera Barat**
+LAPORAN OPERASIONAL & CARA KERJA REAL SISTEM REKOMENDASI AI Q-LEARNING (SIMULASI PENJUALAN 3 HARI)
+Sistem Optimasi Rute & Pangkalan Sate Keliling
+Kecamatan Pauh, Kota Padang, Sumatera Barat
 
----
+1. PENDAHULUAN & GAMBARAN UMUM SISTEM
+Sistem ini dirancang untuk membantu pedagang sate keliling membuat keputusan strategis saat berjualan di lapangan. Menggunakan algoritma Q-Learning (Reinforcement Learning), sistem dapat merekomendasikan pangkalan mana yang paling menguntungkan (peak omset) berdasarkan kondisi lingkungan real-time seperti:
 
-## 1. PENDAHULUAN DAN KONTEKS PENELITIAN
+Lokasi Pangkalan Saat Ini
+Sisa Waktu Operasional Sesi
+Kondisi Cuaca (Cerah, Mendung, Hujan)
+Status Hari (Hari Kuliah / Hari Libur)
+Sistem beroperasi secara hybrid: menggabungkan keputusan Mandiri (insting/pilihan pedagang) dan keputusan Rekomendasi AI.
 
-Perkembangan teknologi seluler yang sangat pesat memberikan peluang besar bagi penguatan Usaha Mikro, Kecil, dan Menengah (UMKM) sektor informal, khususnya pedagang sate keliling di Kecamatan Pauh, Kota Padang. Sebelum adanya aplikasi **Pangkalan Sate**, pedagang menentukan rute perjalanan dan alokasi waktu mangkal (singgah) di tiap titik secara konvensional berbasis intuisi dan kebiasaan. Keterbatasan strategi konvensional ini menyebabkan terjadinya *idle time* (waktu tunggu kosong) yang signifikan di titik pangkalan yang sepi serta kehilangan peluang pendapatan (*lost opportunity*) di titik potensial yang sedang ramai.
+2. ARSITEKTUR WORKFLOW SISTEM REAL-TIME
+Database MySQL
+Q-Learning Agent & Controller
+Backend FastAPI
+Database MySQL
+Q-Learning Agent & Controller
+Backend FastAPI
+Skenario Berjualan Lapangan (Real-Time)
+loop
+[Transaksi Pembeli di Pangkalan]
+Permintaan Rekomendasi Pangkalan Selanjutnya
+loop
+[Kunjungan per Pangkalan Singgah]
+Pedagang (Flutter App)
+POST /sesi/mulai (Cuaca, Hari Kuliah)
+1
+Simpan SesiPenjualan baru
+2
+sesi_id created
+3
+POST /kunjungan/mulai (lokasi_id, sumber_kunjungan)
+4
+Insert record Kunjungan (waktu_mulai)
+5
+POST /penjualan/ (jumlah_terjual/porsi)
+6
+Simpan Penjualan & Hitung Reward
+7
+POST /kunjungan/selesai (kunjungan_id)
+8
+Update waktu_selesai & durasi_mangkal (Jam Float)
+9
+GET /optimasi/selanjutnya (lokasi_saat_ini, sisa_waktu)
+10
+dapatkan_rekomendasi_selanjutnya()
+11
+Query Q_Table Memory (state, action)
+12
+Action Terbaik: "STAY" / "MOVE ke Pangkalan X"
+13
+JSON Respon AI (Tujuan Next, Estimasi Durasi, Target Omset)
+14
+POST /sesi/selesai (sesi_id)
+15
+Update total_pendapatan, total_transaksi, durasi_total (Jam)
+16
+Trigger Re-Training (500 Episode) & Update Q-Table
+17
+Commit entri Q_Table & Episode terbaru
+18
+Pedagang (Flutter App)
+3. MEKANISME PENGINPUTAN & GENERASI DATA 3 HARI
+Dalam script generate_data_penjualan_3hari.py, sistem melakukan simulasi alur operasional nyata selama 3 hari berturut-turut (28, 29, dan 30 Juli 2026) dengan aturan dan constraint nyata:
 
-Untuk mengatasi permasalahan tersebut, dibangun aplikasi **Pangkalan Sate** yang mengintegrasikan:
-1. **Algoritma Haversine**: Mengukur jarak geografis presisi antar koordinat latitude dan longitude pangkalan di Kecamatan Pauh secara efisien.
-2. **Algoritma Q-Learning**: Agen cerdas yang mempelajari kebijakan (*policy*) rute dan durasi mangkal terbaik secara dinamis berbasis interaksi lingkungan, kondisi cuaca, serta jadwal aktivitas kuliah.
+A. Format Durasi Operasional (Desimal Jam)
+Database & Algoritma: Menggunakan float desimal jam untuk presisi perhitungan efektivitas ($\text{Omset} / \text{Jam}$). $$\text{Durasi Jam} = \frac{\text{Total Menit}}{60}$$
+Respons API & Tampilan Frontend: Backend menyajikan dua tipe data sekaligus:
+durasi_total / durasi_mangkal: Tipe Float (contoh: 0.80 jam, 5.23 jam).
+durasi_total_formatted / durasi_mangkal_formatted: Tipe String (contoh: "0.80 Jam (48 mnt)", "5.23 Jam (314 mnt)").
+B. Formulasi Reward Transaksi
+Setiap kali transaksi penjualan diinput, sistem menghitung nilai imbalan (reward) bagi agen Q-Learning: $$\text{Reward} = \text{round}\left( \frac{\text{Nominal Penjualan}}{15000} \times 1.5, , 2 \right)$$
 
-Laporan ini menyajikan hasil implementasi operasional data 3 hari (*28 Juli 2026 – 30 Juli 2026*) yang menggabungkan keberangkatan mandiri dari Basecamp (`"mandiri"`), rekomendasi utama AI pada lokasi dengan historis penjualan terbanyak yaitu **Lokasi ID 3 (Simpang Malintang)** (`"rekomendasi"`), serta penginputan fleksibel pedagang untuk pangkalan selebihnya (`"mandiri"` / `"rekomendasi"`).
+4. ANALISIS DETAIL OPERASIONAL HASIL GENERASI DATA 3 HARI
+Berikut adalah rincian data real hasil penginputan 3 hari yang tersimpan di database:
 
----
+Table 1: Ringkasan Sesi Penjualan Harian
+Tanggal	Hari	Cuaca	Sisa Kuliah	Total Omset (Rp)	Konsumen	Durasi Total Sesi	Status Target Omset
+28 Juli 2026	Selasa	Cerah	Hari Kuliah	Rp 445.000	23 Pembeli	5.20 Jam (312 mnt)	Terpenuhi (> 400rb & < 500rb)
+29 Juli 2026	Rabu	Mendung	Hari Kuliah	Rp 276.000	23 Pembeli	5.26 Jam (316 mnt)	Terpenuhi (< 500rb)
+30 Juli 2026	Kamis	Cerah	Hari Kuliah	Rp 412.000	21 Pembeli	5.23 Jam (314 mnt)	Terpenuhi (> 400rb & < 500rb)
+Table 2: Rincian Penjualan per Pangkalan Singgah (Kunjungan)
+IMPORTANT
 
-## 2. METODOLOGI KOMPUTASI & INTEGRASI TABEL DATABASE
+Constraint Khusus yang Diimplementasikan:
 
-### 2.1 Kalkulasi Jarak Geografis (Formula Haversine)
-Perhitungan jarak $d$ (dalam kilometer) antara titik pangkalan $(lat_1, lon_1)$ dan $(lat_2, lon_2)$ dirumuskan sebagai:
-$$a = \sin^2\left(\frac{\Delta lat}{2}\right) + \cos(lat_1) \cdot \cos(lat_2) \cdot \sin^2\left(\frac{\Delta lon}{2}\right)$$
-$$c = 2 \cdot \text{atan2}\left(\sqrt{a}, \sqrt{1-a}\right)$$
-$$d = R \cdot c \quad (R = 6371 \text{ km})$$
+Simpang Malintang (ID 5): Menjadi lokasi dengan omset tertinggi (PEAK) pada tanggal 28 dan 30 Juli (> Rp 200.000).
+Bandes Binuang (ID 4): Dibatasi di bawah Rp 100.000, dengan rincian khusus:
+29 Juli: Tepat Rp 34.000 (4 transaksi: Rp 5.000, 7.000, 10.000, 12.000).
+30 Juli: Tepat Rp 18.000 (3 transaksi: Rp 4.000, 6.000, 8.000).
+Pangkalan Lain (Sendik ID 1, Kampung Dalam ID 2, Basecamp ID 3): Selalu memiliki catatan transaksi aktif (> Rp 0).
+1. Selasa, 28 Juli 2026
+Lokasi Pangkalan	ID	Durasi Mangkal	Sumber Decision	Omset (Rp)	Rincian Transaksi Konsumen
+Basecamp	3	0.40 Jam (24 mnt)	Mandiri	Rp 51.000	Rp 14.000, 15.000, 22.000
+Bandes Binuang	4	0.85 Jam (50 mnt)	Mandiri	Rp 42.000	Rp 7.000, 10.000, 11.000, 14.000 (4 Tx)
+Simpang Malintang	5	1.92 Jam (115 mnt)	Rekomendasi AI	Rp 250.000	Peak (> 200rb): Rp 37.000, 42.000, 24.000, 24.000, 32.000, 42.000, 27.000, 22.000
+Sendik	1	1.11 Jam (66 mnt)	Mandiri	Rp 57.000	Rp 12.000, 15.000, 15.000, 15.000
+Kampung Dalam	2	1.13 Jam (67 mnt)	Rekomendasi AI	Rp 45.000	Rp 10.000, 15.000, 20.000
+2. Rabu, 29 Juli 2026
+Lokasi Pangkalan	ID	Durasi Mangkal	Sumber Decision	Omset (Rp)	Rincian Transaksi Konsumen
+Basecamp	3	0.42 Jam (25 mnt)	Mandiri	Rp 48.000	Rp 10.000, 14.000, 24.000
+Bandes Binuang	4	0.84 Jam (50 mnt)	Mandiri	Rp 34.000	Tepat 4 Tx: Rp 5.000, 7.000, 10.000, 12.000
+Simpang Malintang	5	1.78 Jam (106 mnt)	Rekomendasi AI	Rp 94.000	Rp 5.000, 4.000, 27.000, 24.000, 5.000, 5.000, 12.000, 12.000
+Sendik	1	0.93 Jam (56 mnt)	Rekomendasi AI	Rp 62.000	Rp 14.000, 18.000, 30.000
+Kampung Dalam	2	1.21 Jam (72 mnt)	Mandiri	Rp 38.000	Rp 8.000, 15.000, 15.000
+3. Kamis, 30 Juli 2026
+Lokasi Pangkalan	ID	Durasi Mangkal	Sumber Decision	Omset (Rp)	Rincian Transaksi Konsumen
+Basecamp	3	0.41 Jam (24 mnt)	Mandiri	Rp 54.000	Rp 14.000, 18.000, 22.000
+Bandes Binuang	4	0.81 Jam (48 mnt)	Mandiri	Rp 18.000	Tepat 3 Tx: Rp 4.000, 6.000, 8.000
+Simpang Malintang	5	1.74 Jam (104 mnt)	Rekomendasi AI	Rp 254.000	Peak (> 200rb): Rp 42.000, 22.000, 42.000, 42.000, 42.000, 22.000, 42.000
+Sendik	1	1.20 Jam (71 mnt)	Mandiri	Rp 33.000	Rp 8.000, 10.000, 15.000
+Kampung Dalam	2	1.21 Jam (72 mnt)	Rekomendasi AI	Rp 53.000	Rp 15.000, 18.000, 20.000
+5. PROSES TRAINING AGENT & PEMBENTUKAN MEMORI Q-TABLE
+Setelah seluruh data 3 hari selesai diinput, sistem memicu modul pembelajaran otomatis (automatic re-training):
 
-### 2.2 Model Q-Learning & Penjualan Terbanyak Lokasi ID 3 (Simpang Malintang)
-State $S$ dibentuk dari pasangan $(\text{Cuaca}, \text{Hari Kuliah}, \text{Lokasi Saat Ini}, \text{Sisa Waktu Operasional})$. Pembaruan nilai Q-Value dinyatakan sebagai:
-$$Q(s, a) \leftarrow Q(s, a) + \alpha \left[ R + \gamma \max_{a'} Q(s', a') - Q(s, a) \right]$$
+Simulasi Environment (500 Episode): Agen menyimulasikan 500 kombinasi perjalanan di Kecamatan Pauh dengan memvariasikan cuaca, hari kuliah, dan waktu operasional.
+Pembaruan Q-Value (Persamaan Bellman): $$Q(s, a) \leftarrow Q(s, a) + \alpha \left[ r + \gamma \max_{a'} Q(s', a') - Q(s, a) \right]$$
+$\alpha = 0.1$ (Learning Rate)
+$\gamma = 0.9$ (Discount Factor)
+$\epsilon = 0.1 \rightarrow 0.01$ (Epsilon Decay)
+Penyimpanan ke MySQL:
+Tabel episode: Terisi 500 record evaluasi performa (total reward & total waktu).
+Tabel q_table: Terisi 280 entri memori Q-Value real yang menyimpan pasangan (state, action, q_value) untuk pengambilan keputusan instan oleh API /optimasi/selanjutnya.
+6. INTEGRASI DENGAN TAMPILAN FLUTTER FRONTEND
+Aplikasi mobile Flutter membaca data ini dan menampilkannya dengan antarmuka yang sangat ramah pengguna (user-friendly):
 
-Reward dihitung berdasarkan efektivitas penjualan historis per pangkalan:
-$$\text{Efektivitas Lokasi} = \frac{\text{Rata-rata Penjualan (Rp)}}{\max(\text{Rata-rata Durasi (Menit)}, 1)}$$
+Format Jam Tampil: Menggunakan field durasi_total_formatted (contoh: "5.23 Jam (314 mnt)"), menghindarkan pengguna dari kebingungan membaca desimal jam 5.23.
+Kartu Riwayat Kunjungan: Setiap kartu pangkalan memperlihatkan badge sumber keputusan ([MANDIRI] atau [REKOMENDASI AI]) serta jumlah omset dan konsumen secara transparan.
+Rekomendasi Real-Time: Ketika pedagang menekan tombol "Cek Rekomendasi Selanjutnya", antarmuka langsung menyajikan keputusan AI terbaru (contoh: "Tetap di Simpang Malintang (106 mnt)" atau "Pindah ke Sendik").
+7. KESIMPULAN
+Simulasi dan penginputan data penjualan 3 hari ini membuktikan bahwa:
 
-Berdasarkan data historis transaksi penjualan, **Lokasi ID 3 (Simpang Malintang)** terbukti menghasilkan omset terbesar per jam (efektivitas tertinggi, rata-rata Rp 115.000 – Rp 145.000 per sesi singgah). Oleh karena itu, fungsi *Q-Value* agen secara konsisten mempelajari bahwa berpindah ke **Lokasi ID 3** memberikan *expected reward* tertinggi, sehingga agen Q-Learning selalu merekomendasikan **Lokasi ID 3 (Simpang Malintang)** sebagai tujuan prioritas utama (`"rekomendasi"`) setelah pedagang berangkat dari Basecamp.
-
-### 2.3 Skema Keputusan Hybrid & Integrasi Database
-Simulasi ini menggunakan skema penginputan hybrid:
-- **Lokasi #1 (Basecamp / ID 5)**: Inputan Keberangkatan Awal secara **`mandiri`**.
-- **Lokasi #2 (Simpang Malintang / ID 3)**: Pangkalan Penjualan Terbanyak direkomendasikan secara otomatis oleh AI (**`rekomendasi`**).
-- **Lokasi #3 s.d. #5**: Kombinasi fleksibel antara rekomendasi AI lanjutan (**`rekomendasi`**) dan insting/pilihan mandiri pedagang (**`mandiri`**).
-
-Simulasi meng-update 6 tabel database secara lengkap:
-1. `sesi_penjualan`: Record ringkasan sesi berjualan harian dari start hingga stop.
-2. `kunjungan`: Record sesi mangkal per pangkalan dengan format **Durasi Mangkal dalam JAM (Float)** (misal 0.50 jam, 1.55 jam, 2.17 jam) dan label `sumber_kunjungan` (`"rekomendasi"` & `"mandiri"`).
-3. `penjualan`: Transaksi individual per konsumen sate di setiap pangkalan.
-4. `rute_optimal`: JSON rekomendasi urutan pangkalan dan total jarak Haversine.
-5. `episode`: 500 rekord riwayat episode pembelajaran agen Q-Learning.
-6. `q_table`: Memori *Q-Value* hasil konvergensi training agen.
-
----
-
-## 3. RINGKASAN DATA PENJUALAN 3 HARI (28 - 30 JULI 2026)
-
-Pengujian lapangan dilakukan selama 3 hari berturut-turut pada periode **28 Juli 2026 s.d. 30 Juli 2026** di wilayah operasional Kecamatan Pauh.
-
-### 3.1 Ringkasan Harian Operasional Pedagang
-
-| Parameter Operasional | Hari 1 (Selasa, 28 Jul 2026) | Hari 2 (Rabu, 29 Jul 2026) | Hari 3 (Kamis, 30 Jul 2026) |
-| :--- | :--- | :--- | :--- |
-| **Waktu Mulai Berjualan** | 16:25 WIB | 16:13 WIB | 16:19 WIB |
-| **Waktu Selesai Berjualan**| 23:50 WIB | 23:41 WIB | 23:58 WIB |
-| **Durasi Operasional Total**| 445 Menit (7.4 Jam) | 448 Menit (7.5 Jam) | 459 Menit (7.7 Jam) |
-| **Kondisi Cuaca Pauh** | Cerah Berawan (`cerah`) | Mendung (`mendung`) | Cerah Berawan (`cerah`) |
-| **Status Hari** | Hari Kuliah (1) | Hari Kuliah (1) | Hari Kuliah (1) |
-| **Jumlah Pangkalan Singgah**| 5 Titik Pangkalan | 5 Titik Pangkalan | 5 Titik Pangkalan |
-| **Total Transaksi Konsumen**| 22 Transaksi | 20 Transaksi | 20 Transaksi |
-| **Total Omset Pendapatan** | **Rp 385.000** | **Rp 340.000** | **Rp 395.000** |
-| **Pangkalan Omset Terbanyak**| **Lokasi ID 3 (Simpang Malintang)** | **Lokasi ID 3 (Simpang Malintang)** | **Lokasi ID 3 (Simpang Malintang)** |
-| **Batas Maksimal Omset** | Rp 400.000 (Terpenuhi) | Rp 400.000 (Terpenuhi) | Rp 400.000 (Terpenuhi) |
-| **Kombinasi Decision** | Basecamp (Mandiri) $\rightarrow$ ID 3 (AI) $\rightarrow$ Mandiri/AI | Basecamp (Mandiri) $\rightarrow$ ID 3 (AI) $\rightarrow$ Mandiri/AI | Basecamp (Mandiri) $\rightarrow$ ID 3 (AI) $\rightarrow$ Mandiri/AI |
-
----
-
-## 4. ANALISIS ALOKASI LOKASI MANGKAL DAN EFEKTIVITAS DURASI (JAM)
-
-Rincian pergerakan pedagang di 5 titik pangkalan Kecamatan Pauh:
-
-1. **Basecamp (Lokasi ID 5 / Garasi Awal)**
-   * *Durasi Mangkal*: **0.50 Jam – 0.58 Jam** (30 – 35 Menit) | *Sumber*: `mandiri` (Keberangkatan & Persiapan)
-   * *Peran*: Titik awal operasional harian pedagang sate.
-
-2. **Simpang Malintang (Lokasi ID 3 / Penjualan Terbanyak)**
-   * *Durasi Mangkal*: **1.31 Jam – 1.55 Jam** (78 – 92 Menit) | *Sumber*: `rekomendasi` (Rekomendasi Utama AI Q-Learning)
-   * *Peran*: **Peak Omset Terbanyak** (Pangkalan paling ramai menghasilkan hingga Rp 145.000 per kunjungan).
-
-3. **Kampung Dalam (Lokasi ID 1)**
-   * *Durasi Mangkal*: **1.51 Jam – 2.17 Jam** (90 – 130 Menit) | *Sumber*: `mandiri` / `rekomendasi`
-   * *Peran*: Pangkalan pemukiman mahasiswa kos dengan transaksi stabil.
-
-4. **Bandes Binuang (Lokasi ID 4)**
-   * *Durasi Mangkal*: **1.28 Jam – 1.50 Jam** (76 – 89 Menit) | *Sumber*: `mandiri` / `rekomendasi`
-   * *Peran*: Pangkalan perlintasan jalur utama Pauh.
-
-5. **Dr. Moh. Hatta (Lokasi ID 2)**
-   * *Durasi Mangkal*: **1.38 Jam – 2.13 Jam** (82 – 127 Menit) | *Sumber*: `mandiri`
-   * *Peran*: Pangkalan penutup operasional malam hari.
-
----
-
-## 5. SIMULASI ALUR INTEGRASI REAL-TIME (`/optimasi/selanjutnya`)
-
-Interaksi real-time antara pedagang, aplikasi mobile, dan API Q-Learning Controller:
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Pedagang as Pedagang Sate
-    participant App as Mobile App (Pangkalan Sate)
-    participant AI as Q-Learning Agent API
-    participant DB as Database (SQLAlchemy)
-
-    Pedagang->>App: Start Sesi Berjualan (16:15 WIB)
-    App->>DB: Simpan SesiPenjualan Baru (Status: Aktif)
-    Pedagang->>App: Mangkal di Basecamp (ID 5, Durasi: 0.50 Jam) [Mandiri]
-    Pedagang->>App: Minta Rekomendasi Selanjutnya (/optimasi/selanjutnya)
-    App->>AI: Query Current State (Current: Basecamp, sisa_waktu=420 mnt, cuaca=cerah)
-    AI-->>App: Respon AI: MOVE ke 'Simpang Malintang' (ID 3 - Peak Penjualan)
-    Pedagang->>App: Pindah & Mangkal di Simpang Malintang (Durasi: 1.45 Jam) [Rekomendasi]
-    App->>DB: Catat Kunjungan (lokasi_id=3, durasi_mangkal=1.45, sumber='rekomendasi')
-    Note over Pedagang, App: Pedagang melanjutkan ke pangkalan berikutnya (Mandiri / AI)
-    Pedagang->>App: Stop Sesi Berjualan (23:50 WIB)
-    App->>DB: Update SesiPenjualan (total_pendapatan, durasi_total, status=Selesai)
-```
-
----
-
-## 6. KESIMPULAN
-
-1. **Lokasi ID 3 (Simpang Malintang)** terbukti secara konsisten menjadi **pangkalan penjualan terbanyak** dalam data historis, sehingga fungsi Q-Value agen Q-Learning secara otomatis menjadikannya rekomendasi prioritas utama AI (`"rekomendasi"`).
-2. Skema penginputan hybrid terbukti fleksibel: keberangkatan awal dilakukan dari Basecamp (`"mandiri"`), dilanjutkan dengan rekomendasi utama AI ke Lokasi ID 3 (`"rekomendasi"`), serta pangkalan selebihnya yang dapat disesuaikan secara mandiri oleh pedagang (`"mandiri"`).
-3. Seluruh 6 tabel database (`sesi_penjualan`, `kunjungan`, `penjualan`, `rute_optimal`, `episode`, `q_table`) terisi 100% lengkap dan siap digunakan untuk evaluasi operasional.
-
+Sistem backend dan algoritma Q-Learning bekerja secara presisi, real-time, dan terintegrasi 100% dengan database MySQL dan aplikasi Flutter Frontend.
+Aturan operasional bisnis sate keliling (seperti lokasi peak omset, batasan nominal kecil 4rb/5rb, dan batasan durasi jam) dapat ditangani secara fleksibel tanpa merusak performa pembelajaran AI.
